@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Copy, Download, Play, ShieldAlert, Upload, Bookmark } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
+  Download,
+  Play,
+  ShieldAlert,
+  Upload,
+  Bookmark,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { createReview, ReviewResult } from "@/lib/review";
@@ -31,15 +40,27 @@ export function ReviewWorkspace() {
   const [reviewResult, setReviewResult] = useState<ReviewResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [source, setSource] = useState<'textarea' | 'uploaded'>('textarea');
-  const [fileName, setFileName] = useState('');
+  const [source, setSource] = useState<"textarea" | "uploaded">("textarea");
+  const [fileName, setFileName] = useState("");
   const [isMarked, setIsMarked] = useState(false);
+  const [attachment, setAttachment] = useState<{
+    mimeType: string;
+    data: string;
+    name: string;
+  } | null>(null);
 
   async function handleReview() {
     setError("");
     setBusy(true);
     try {
-      const result = await createReview({ language, code, source, fileName: fileName || undefined, isMarked });
+      const result = await createReview({
+        language,
+        code,
+        source,
+        fileName: fileName || undefined,
+        isMarked,
+        attachment: attachment || undefined,
+      });
       setReviewResult(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Review failed");
@@ -48,27 +69,64 @@ export function ReviewWorkspace() {
     }
   }
 
+  async function processFile(file: File) {
+    setError("");
+    if (file.size > 10 * 1024 * 1024) {
+      setError("File is too large. Maximum size is 10 MB.");
+      return;
+    }
+
+    const isTextFile =
+      file.type.startsWith("text/") ||
+      /\.(js|jsx|ts|tsx|py|go|rs|java|cpp|cc|cxx|cs|rb|php|c|sql|txt|json|md)$/i.test(file.name);
+    const isPdf = file.type === "application/pdf";
+    const isImage = file.type.startsWith("image/");
+
+    if (!isTextFile && !isPdf && !isImage) {
+      setError("Please upload source code, an image, or a PDF.");
+      return;
+    }
+
+    if (isTextFile) {
+      const content = await file.text();
+      setCode(content);
+      setSource("uploaded");
+      setFileName(file.name);
+      setAttachment(null);
+      return;
+    }
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("Failed to read file"));
+      reader.readAsDataURL(file);
+    });
+    const base64 = dataUrl.split(",")[1];
+    setCode(
+      `[${isPdf ? "PDF document" : "Screenshot image"}: ${file.name}]\nPlease review the code shown in this attachment.`,
+    );
+    setSource("uploaded");
+    setFileName(file.name);
+    setAttachment({
+      mimeType: file.type || (isPdf ? "application/pdf" : "image/png"),
+      data: base64,
+      name: file.name,
+    });
+  }
+
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      setCode(content);
-      setSource('uploaded');
-      setFileName(file.name);
-    };
-    reader.onerror = () => {
-      setError('Failed to read file');
-    };
-    reader.readAsText(file);
+    void processFile(file);
   }
 
   const score = reviewResult?.overallScore;
   const scorePercent = score == null ? 0 : Math.max(0, Math.min(100, score * 10));
-  const statusText = score == null ? "Not reviewed" : score >= 8 ? "Good work" : "Needs improvement";
-  const statusStyle = score == null ? "text-muted-foreground" : score >= 8 ? "text-success" : "text-warning";
+  const statusText =
+    score == null ? "Not reviewed" : score >= 8 ? "Good work" : "Needs improvement";
+  const statusStyle =
+    score == null ? "text-muted-foreground" : score >= 8 ? "text-success" : "text-warning";
   const [activeTab, setActiveTab] = useState<"syntax" | "logic" | "security">("syntax");
 
   function downloadReview() {
@@ -102,7 +160,7 @@ export function ReviewWorkspace() {
           <label>
             <input
               type="file"
-              accept=".js,.ts,.py,.go,.rs,.java,.cpp,.cs,.rb,.php,.c,.sql,.txt"
+              accept=".js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.cpp,.cc,.cxx,.cs,.rb,.php,.c,.sql,.txt,.json,.md,.pdf,image/*"
               onChange={handleFileUpload}
               className="hidden"
             />
@@ -113,9 +171,9 @@ export function ReviewWorkspace() {
               </span>
             </Button>
           </label>
-          <Button 
-            variant={isMarked ? "hero" : "outline"} 
-            size="lg" 
+          <Button
+            variant={isMarked ? "hero" : "outline"}
+            size="lg"
             onClick={() => setIsMarked(!isMarked)}
             title={isMarked ? "Unmark review" : "Mark review for later"}
           >
@@ -131,7 +189,24 @@ export function ReviewWorkspace() {
           {fileName && <p className="mb-2 text-sm text-muted-foreground">File: {fileName}</p>}
           <Textarea
             value={code}
-            onChange={(e) => setCode(e.target.value)}
+            onChange={(e) => {
+              setCode(e.target.value);
+              setAttachment(null);
+              setSource("textarea");
+            }}
+            onPaste={(event) => {
+              const image = Array.from(event.clipboardData.items).find((item) =>
+                item.type.startsWith("image/"),
+              );
+              if (!image) return;
+              const file = image.getAsFile();
+              if (!file) return;
+              event.preventDefault();
+              const pasted = new File([file], `pasted-screenshot-${Date.now()}.png`, {
+                type: file.type || "image/png",
+              });
+              void processFile(pasted);
+            }}
             spellCheck={false}
             className="min-h-[24rem] w-full resize-none bg-panel border border-border font-mono text-sm leading-[1.75rem] sm:text-base"
           />
@@ -186,7 +261,9 @@ export function ReviewWorkspace() {
         <div className="flex items-center gap-6 border-b border-border p-6">
           <div
             className="grid size-24 place-items-center rounded-full"
-            style={{ background: `conic-gradient(var(--primary) ${scorePercent}%, var(--secondary) 0)` }}
+            style={{
+              background: `conic-gradient(var(--primary) ${scorePercent}%, var(--secondary) 0)`,
+            }}
           >
             <div className="grid size-16 place-items-center rounded-full bg-panel text-2xl font-semibold">
               {score ?? "—"}

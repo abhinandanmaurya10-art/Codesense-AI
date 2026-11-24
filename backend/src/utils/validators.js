@@ -40,6 +40,11 @@ const createReviewSchema = z.object({
   source: z.enum(REVIEW_SOURCES).optional().default('textarea'),
   fileName: z.string().max(255).optional(),
   isMarked: z.boolean().optional().default(false),
+  attachment: z.object({
+    mimeType: z.string().regex(/^(application\/pdf|image\/(png|jpe?g|webp|gif|heic|heif|bmp))$/),
+    data: z.string().min(1).max(14_000_000),
+    name: z.string().max(255),
+  }).optional(),
 });
 
 const listReviewsSchema = z.object({

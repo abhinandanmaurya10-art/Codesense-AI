@@ -150,13 +150,16 @@ async function reviewCode(payload, { retries = 2, timeoutMs = 45000 } = {}) {
   const client = new GoogleGenerativeAI(env.GEMINI_API_KEY);
 
   // Prepare a list of candidate models to try. Start with configured, then fallbacks.
-  const candidateModels = [env.GEMINI_MODEL].concat([
-    'models/text-bison-001',
-    'gemini-1.5',
-    'gemini-1.0',
-  ]).filter(Boolean);
+  const candidateModels = [...new Set([env.GEMINI_MODEL, 'models/gemini-2.5-flash', 'models/gemini-1.5-flash', 'models/gemini-1.5-pro'].filter(Boolean))];
 
   const prompt = buildUserPrompt(payload);
+  const attachment = payload.attachment;
+  const content = attachment
+    ? [
+        { text: `${prompt}\n\nReview the code in the attached ${attachment.mimeType === 'application/pdf' ? 'PDF document' : 'screenshot image'}. Transcribe it accurately when needed, identify the relevant line numbers, and do not treat the attachment as plain text.` },
+        { inlineData: { mimeType: attachment.mimeType, data: attachment.data } },
+      ]
+    : prompt;
   let lastError;
   // Try each candidate model in turn. For each model, allow a few retries.
   for (const candidate of candidateModels) {
@@ -172,7 +175,7 @@ async function reviewCode(payload, { retries = 2, timeoutMs = 45000 } = {}) {
 
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       try {
-        const response = await withTimeout(model.generateContent(prompt), timeoutMs);
+        const response = await withTimeout(model.generateContent(content), timeoutMs);
         const text = response?.response?.text?.() ?? '';
         const parsed = extractJson(text);
         if (!parsed || typeof parsed !== 'object') {

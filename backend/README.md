@@ -67,6 +67,10 @@ Review history accepts `page`, `limit`, `language`, `status`, `source`, and
 `isMarked` query parameters. Supported languages are JavaScript, TypeScript,
 Python, Go, Rust, Java, C++, C#, Ruby, PHP, C, and SQL.
 
+The review endpoint also accepts an optional `attachment` object containing a
+base64 `data` string, MIME type, and filename. Image attachments and PDFs are
+sent to Gemini as multimodal input for code review.
+
 Successful responses use `{ "success": true, "data": ... }`; errors use
 `{ "success": false, "message": ... }` and may include validation details.
 

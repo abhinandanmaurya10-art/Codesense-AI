@@ -15,16 +15,38 @@ export interface ReviewResult {
   strengths: string[];
 }
 
+interface ReviewDocument {
+  _id?: { toString?: () => string };
+  id?: string;
+  title?: string;
+  language?: string;
+  createdAt?: string;
+  status?: string;
+  result?: ReviewResult;
+}
+
+interface ReviewResponse {
+  review?: ReviewDocument;
+  data?: ReviewDocument & {
+    review?: ReviewDocument;
+  };
+}
+
 export async function createReview(payload: {
   language: string;
   code: string;
   title?: string;
   context?: string;
-  source?: 'textarea' | 'uploaded' | 'marked';
+  source?: "textarea" | "uploaded" | "marked";
   fileName?: string;
   isMarked?: boolean;
+  attachment?: {
+    mimeType: string;
+    data: string;
+    name: string;
+  };
 }) {
-  const response = await apiRequest<any>("/reviews", {
+  const response = await apiRequest<ReviewResponse>("/reviews", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -52,7 +74,9 @@ export async function createReview(payload: {
       : null;
 
     if (typeof window !== "undefined" && summary) {
-      window.dispatchEvent(new CustomEvent("codesense:review-created", { detail: { review: summary } }));
+      window.dispatchEvent(
+        new CustomEvent("codesense:review-created", { detail: { review: summary } }),
+      );
     }
 
     return result;

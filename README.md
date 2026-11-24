@@ -18,7 +18,7 @@ Create an account with email and password, or sign in with GitHub or Google. OAu
 ## Features
 
 - **AI code reviews** with findings, severity, line references, and an overall score.
-- **Flexible code input:** paste code, upload a file, or review marked code.
+- **Flexible code input:** paste code, paste/upload screenshots, upload PDFs or source-code files, or review marked code.
 - **Review history and dashboard:** browse previous reviews, view activity metrics, and track quality scores.
 - **Authentication:** email/password accounts plus GitHub and Google OAuth.
 - **Multiple languages:** JavaScript, TypeScript, Python, Go, Rust, Java, C++, C#, Ruby, PHP, C, and SQL.

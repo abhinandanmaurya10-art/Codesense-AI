@@ -5,7 +5,7 @@ const { reviewCode } = require('../services/geminiService');
 const { objectIdSchema } = require('../utils/validators');
 
 const createReview = asyncHandler(async (req, res) => {
-  const { code, language, title, context, source = 'textarea', fileName = '', isMarked = false } = req.body;
+  const { code, language, title, context, source = 'textarea', fileName = '', isMarked = false, attachment } = req.body;
 
   const review = await Review.create({
     userId: req.user._id,
@@ -20,7 +20,7 @@ const createReview = asyncHandler(async (req, res) => {
   });
 
   try {
-    const result = await reviewCode({ code, language, title, context });
+    const result = await reviewCode({ code, language, title, context, attachment });
     review.result = result;
     review.status = 'completed';
     review.errorMessage = '';
