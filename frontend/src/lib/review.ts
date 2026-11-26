@@ -8,6 +8,8 @@ export interface ReviewIssue {
 }
 
 export interface ReviewResult {
+  detectedLanguage: string;
+  fixedCode: string;
   overallScore: number;
   summary: string;
   issues: ReviewIssue[];
@@ -33,7 +35,6 @@ interface ReviewResponse {
 }
 
 export async function createReview(payload: {
-  language: string;
   code: string;
   title?: string;
   context?: string;

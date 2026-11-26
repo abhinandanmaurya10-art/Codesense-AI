@@ -9,8 +9,8 @@ const createReview = asyncHandler(async (req, res) => {
 
   const review = await Review.create({
     userId: req.user._id,
-    title: title || `${language} review — ${new Date().toISOString().slice(0, 10)}`,
-    language,
+    title: title || `Code review — ${new Date().toISOString().slice(0, 10)}`,
+    language: language || 'unknown',
     code,
     context: context || '',
     source,
@@ -21,6 +21,7 @@ const createReview = asyncHandler(async (req, res) => {
 
   try {
     const result = await reviewCode({ code, language, title, context, attachment });
+    review.language = result.detectedLanguage || language || 'unknown';
     review.result = result;
     review.status = 'completed';
     review.errorMessage = '';

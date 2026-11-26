@@ -31,6 +31,8 @@ const reviewSchema = new mongoose.Schema(
     isMarked: { type: Boolean, default: false, index: true },
     status: { type: String, enum: ['pending', 'completed', 'failed'], default: 'pending', index: true },
     result: {
+      detectedLanguage: { type: String, default: '' },
+      fixedCode: { type: String, default: '' },
       overallScore: { type: Number, default: null },
       summary: { type: String, default: '' },
       issues: { type: [issueSchema], default: [] },

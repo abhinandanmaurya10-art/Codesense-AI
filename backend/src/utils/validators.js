@@ -34,7 +34,7 @@ const refreshSchema = z.object({
 
 const createReviewSchema = z.object({
   title: z.string().trim().max(140).optional(),
-  language: z.enum(SUPPORTED_LANGUAGES),
+  language: z.enum(SUPPORTED_LANGUAGES).optional(),
   code: z.string().min(1).max(100_000),
   context: z.string().trim().max(2000).optional(),
   source: z.enum(REVIEW_SOURCES).optional().default('textarea'),
@@ -50,7 +50,7 @@ const createReviewSchema = z.object({
 const listReviewsSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
-  language: z.enum(SUPPORTED_LANGUAGES).optional(),
+  language: z.string().trim().min(1).max(80).optional(),
   status: z.enum(['pending', 'completed', 'failed']).optional(),
   source: z.enum(REVIEW_SOURCES).optional(),
   isMarked: z.coerce.boolean().optional(),

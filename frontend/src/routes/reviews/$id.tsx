@@ -75,6 +75,14 @@ function ReviewDetail({ id }: { id: string }) {
         {review.result ? (
           <div className="space-y-4">
             <p className="font-medium">{review.result.summary}</p>
+            {review.result.fixedCode && (
+              <div className="rounded-xl border border-border p-3">
+                <p className="mb-2 font-semibold">Suggested corrected code</p>
+                <pre className="max-h-96 overflow-auto rounded-xl bg-[#0f172a] p-3 text-xs text-slate-100">
+                  {review.result.fixedCode}
+                </pre>
+              </div>
+            )}
             {review.result.improvements?.map((imp: any, i: number) => (
               <div key={i} className="rounded-xl border border-border p-3">
                 <p className="font-semibold">{imp.title}</p>

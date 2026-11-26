@@ -13,23 +13,88 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { createReview, ReviewResult } from "@/lib/review";
 
-const languageOptions = [
-  { label: "JavaScript", value: "javascript" },
-  { label: "TypeScript", value: "typescript" },
-  { label: "Python", value: "python" },
-  { label: "Go", value: "go" },
-  { label: "Java", value: "java" },
-  { label: "C#", value: "csharp" },
-  { label: "Ruby", value: "ruby" },
-  { label: "PHP", value: "php" },
-  { label: "C++", value: "cpp" },
-  { label: "Rust", value: "rust" },
-  { label: "C", value: "c" },
-  { label: "SQL", value: "sql" },
-];
+type DiffLine = { kind: "context" | "removed" | "added"; text: string };
+
+function createCodeDiff(original: string, corrected: string) {
+  const originalLines = original.split("\n");
+  const correctedLines = corrected.split("\n");
+  const diff: DiffLine[] = [];
+  const cells = (originalLines.length + 1) * (correctedLines.length + 1);
+  const canComputeLcs = cells <= 250_000 && originalLines.length + correctedLines.length <= 2_000;
+
+  if (canComputeLcs) {
+    const lcs = Array.from(
+      { length: originalLines.length + 1 },
+      () => new Uint32Array(correctedLines.length + 1),
+    );
+    for (let i = originalLines.length - 1; i >= 0; i--) {
+      for (let j = correctedLines.length - 1; j >= 0; j--) {
+        lcs[i][j] =
+          originalLines[i] === correctedLines[j]
+            ? lcs[i + 1][j + 1] + 1
+            : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+      }
+    }
+
+    let i = 0;
+    let j = 0;
+    while (i < originalLines.length || j < correctedLines.length) {
+      if (
+        i < originalLines.length &&
+        j < correctedLines.length &&
+        originalLines[i] === correctedLines[j]
+      ) {
+        diff.push({ kind: "context", text: originalLines[i] });
+        i++;
+        j++;
+      } else if (
+        j < correctedLines.length &&
+        (i === originalLines.length || lcs[i][j + 1] >= lcs[i + 1][j])
+      ) {
+        diff.push({ kind: "added", text: correctedLines[j++] });
+      } else {
+        diff.push({ kind: "removed", text: originalLines[i++] });
+      }
+    }
+  } else {
+    let prefix = 0;
+    while (
+      prefix < originalLines.length &&
+      prefix < correctedLines.length &&
+      originalLines[prefix] === correctedLines[prefix]
+    ) {
+      diff.push({ kind: "context", text: originalLines[prefix] });
+      prefix++;
+    }
+
+    let originalEnd = originalLines.length;
+    let correctedEnd = correctedLines.length;
+    while (
+      originalEnd > prefix &&
+      correctedEnd > prefix &&
+      originalLines[originalEnd - 1] === correctedLines[correctedEnd - 1]
+    ) {
+      originalEnd--;
+      correctedEnd--;
+    }
+
+    for (let i = prefix; i < originalEnd; i++) {
+      diff.push({ kind: "removed", text: originalLines[i] });
+    }
+    for (let i = prefix; i < correctedEnd; i++) {
+      diff.push({ kind: "added", text: correctedLines[i] });
+    }
+    for (let i = originalEnd; i < originalLines.length; i++) {
+      diff.push({ kind: "context", text: originalLines[i] });
+    }
+  }
+
+  return diff
+    .map(({ kind, text }) => `${kind === "context" ? " " : kind === "removed" ? "-" : "+"} ${text}`)
+    .join("\n");
+}
 
 export function ReviewWorkspace() {
-  const [language, setLanguage] = useState(languageOptions[0].value);
   const [code, setCode] = useState(`async function validateUser(token) {
   if (token == null) {
     eval(token);
@@ -48,13 +113,14 @@ export function ReviewWorkspace() {
     data: string;
     name: string;
   } | null>(null);
+  const [isReviewingFix, setIsReviewingFix] = useState(false);
 
   async function handleReview() {
     setError("");
+    setIsReviewingFix(false);
     setBusy(true);
     try {
       const result = await createReview({
-        language,
         code,
         source,
         fileName: fileName || undefined,
@@ -90,6 +156,7 @@ export function ReviewWorkspace() {
     if (isTextFile) {
       const content = await file.text();
       setCode(content);
+      setReviewResult(null);
       setSource("uploaded");
       setFileName(file.name);
       setAttachment(null);
@@ -106,6 +173,7 @@ export function ReviewWorkspace() {
     setCode(
       `[${isPdf ? "PDF document" : "Screenshot image"}: ${file.name}]\nPlease review the code shown in this attachment.`,
     );
+    setReviewResult(null);
     setSource("uploaded");
     setFileName(file.name);
     setAttachment({
@@ -131,32 +199,38 @@ export function ReviewWorkspace() {
 
   function downloadReview() {
     const report = reviewResult
-      ? JSON.stringify({ language, code, result: reviewResult }, null, 2)
+      ? JSON.stringify(
+          { language: reviewResult.detectedLanguage, code, result: reviewResult },
+          null,
+          2,
+        )
       : code;
     const blob = new Blob([report], { type: reviewResult ? "application/json" : "text/plain" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = reviewResult ? "codesense-review.json" : `code.${language}`;
+    link.download = reviewResult ? "codesense-review.json" : "code.txt";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function applyFixedCode() {
+    if (!reviewResult?.fixedCode) return;
+    setCode(reviewResult.fixedCode);
+    setReviewResult(null);
+    setIsReviewingFix(false);
+    setAttachment(null);
+    setSource("textarea");
+    setFileName("");
   }
 
   return (
     <div className="grid min-h-[calc(100vh-1px)] lg:grid-cols-[minmax(0,1fr)_minmax(22rem,0.95fr)]">
       <section className="border-r border-border bg-panel">
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="h-11 rounded-xl border border-border bg-secondary px-4 font-semibold outline-none focus:ring-2 focus:ring-ring"
-          >
-            {languageOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <p className="text-sm text-muted-foreground">
+            Paste code; AI detects the language and reviews it.
+          </p>
           <label>
             <input
               type="file"
@@ -191,6 +265,8 @@ export function ReviewWorkspace() {
             value={code}
             onChange={(e) => {
               setCode(e.target.value);
+              setReviewResult(null);
+              setIsReviewingFix(false);
               setAttachment(null);
               setSource("textarea");
             }}
@@ -232,6 +308,54 @@ export function ReviewWorkspace() {
             {reviewResult ? (
               <div>
                 <p className="mb-3 font-medium">{reviewResult.summary}</p>
+                <p className="mb-3 text-sm text-muted-foreground">
+                  Detected language: {reviewResult.detectedLanguage}
+                </p>
+                {reviewResult.fixedCode && (
+                  <div className="mb-4 rounded-xl border border-border p-3">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <p className="font-semibold">Suggested corrected code</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsReviewingFix(!isReviewingFix)}
+                      >
+                        {isReviewingFix ? "Hide Diff" : "Review Diff"}
+                      </Button>
+                    </div>
+                    {isReviewingFix ? (
+                      <>
+                        <div className="mb-2 flex gap-3 text-xs text-muted-foreground">
+                          <span className="text-danger">- original</span>
+                          <span className="text-success">+ proposed</span>
+                          <span>unchanged</span>
+                        </div>
+                        <pre className="max-h-96 overflow-auto rounded-xl bg-[#0f172a] p-3 text-xs text-slate-100">
+                          {createCodeDiff(code, reviewResult.fixedCode)}
+                        </pre>
+                        <div className="mt-3 flex gap-2">
+                          <Button size="sm" onClick={applyFixedCode}>
+                            Apply Reviewed Fix
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsReviewingFix(false)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <pre className="max-h-96 overflow-auto rounded-xl bg-[#0f172a] p-3 text-xs text-slate-100">
+                        {reviewResult.fixedCode}
+                      </pre>
+                    )}
+                  </div>
+                )}
+                {!reviewResult.fixedCode && (
+                  <p className="mb-4 text-sm text-muted-foreground">No code changes suggested.</p>
+                )}
                 {reviewResult.improvements.length > 0 && (
                   <div className="space-y-3">
                     {reviewResult.improvements.map((improvement, index) => (

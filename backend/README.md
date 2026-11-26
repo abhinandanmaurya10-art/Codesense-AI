@@ -30,7 +30,7 @@ credentials are required only for OAuth.
 | `JWT_REFRESH_EXPIRES` | Refresh-token lifetime; defaults to `7d` |
 | `PORT` | HTTP port; defaults to `5001` |
 | `GEMINI_API_KEY` | Google AI Studio key used for code reviews |
-| `GEMINI_MODEL` | Gemini model; defaults to `models/gemini-2.5-flash` |
+| `GEMINI_MODEL` | Gemini model; defaults to `models/gemini-2.5-flash-lite` |
 | `FRONTEND_URL` | Allowed frontend origin(s), comma-separated |
 | `BACKEND_URL` | Base URL used to construct default OAuth callbacks |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Optional GitHub OAuth credentials |
